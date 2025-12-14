@@ -1,0 +1,36 @@
+Actions Taken
+=============
+
+- Set up Python virtual environment: `.venv`.
+- Upgraded pip inside the venv to latest (`pip 25.3`).
+- Installed PyTorch CPU stack (`torch`, `torchvision`, `torchaudio` from the PyTorch CPU index).
+- Installed supporting libraries for RMBG inference (`timm`, `huggingface_hub`, `onnxruntime`, `transformers`, `kornia`).
+- Retrieved gated BRIA RMBG-2.0 assets via provided Hugging Face token; cached under `models/rmbg2/models--briaai--RMBG-2.0/snapshots/21d558afe7050ed1d07bf7302ed77e1f440c81ab/` (includes `onnx/model.onnx`, `preprocessor_config.json`, `README.md`, and associated code files).
+- Ran RMBG-2.0 inference on sample plastic images (`plastic_1908.jpg`–`plastic_1912.jpg`) to generate:
+  - Alpha masks in `data/derived/rmbg_masks/` (e.g., `plastic_1908_mask.png`).
+  - Transparent RGBA cutouts in `data/derived/rmbg_cutouts/` (e.g., `plastic_1908_rgba.png`).
+- Counted `964` images in `data/raw/trashnet/plastic`; preparing to batch-process full set with RMBG-2.0 to produce masks and RGBA cutouts.
+- Switched environment to CUDA-enabled PyTorch (`torch 2.6.0+cu124`, `torchvision 0.21.0+cu124`, `torchaudio 2.6.0+cu124`); GPU detected: NVIDIA GeForce RTX 2080 Ti.
+- Completed RMBG-2.0 inference for all 964 plastic images; masks and cutouts generated (see `logs/rmbg_plastic_run.log` for per-image timing).
+- Generated synthetic data: 4,820 composites (5 per plastic) using `data/raw/backgrounds` onto resized (<=1024px) backgrounds with random scale/rotation/position/color jitter. Outputs and manifest:
+  - Images: `data/derived/synthetic_plastic/*.png`
+  - Manifest: `data/derived/synthetic_plastic/manifest.csv`
+  - Generation log: `logs/synth_plastic.log`
+- Created train/val/test split grouped by source image (to keep all augments of a plastic together), roughly 80/10/10:
+  - Per-split manifests: `data/derived/synthetic_plastic/manifest_train.csv` (3810), `manifest_val.csv` (500), `manifest_test.csv` (510)
+  - Per-split symlinked image dirs: `data/derived/synthetic_plastic/train/`, `val/`, `test/`
+  - Master manifest updated with `split` column.
+- Installed `opencv-python-headless` and regenerated a YOLOv8-ready dataset with aligned images, masks, and segmentation labels:
+  - Images: `data/derived/yolo_plastic/images/{train,val,test}/`
+  - Masks:  `data/derived/yolo_plastic/masks/{train,val,test}/`
+  - YOLO labels (polygons): `data/derived/yolo_plastic/labels/{train,val,test}/`
+  - Manifest (one row per synthetic): `data/derived/yolo_plastic/manifest.csv` (4,820 rows)
+  - Generation log: `data/derived/yolo_plastic/synth_yolo.log`
+  - YOLO data config: `data/derived/yolo_plastic/yolov8.yaml`
+  - Split counts: train 3,860; val 420; test 540 (five augments per plastic, grouped by source).
+- Fixed YOLO label normalization (was integer-dividing to zeros); regenerated all label `.txt` files from masks using float normalization. Current empty-label files: 25/3,860 in train; 0 in val/test.
+- Training run in progress (YOLOv8s-seg):
+  - Command: `.venv/bin/yolo task=segment mode=train model=yolov8s-seg.pt data=data/derived/yolo_plastic/yolov8.yaml epochs=100 imgsz=1024 batch=8`
+  - Output dir: `runs/segment/train5`
+  - Training log: `logs/yolo_train.log`
+  - Known notes: some samples log “duplicate labels removed”; 25 train items have empty labels and are treated as backgrounds.
